@@ -1,5 +1,7 @@
+"""A simple database using key values"""
 # pylint: disable=missing-function-docstring,too-few-public-methods
 # pylint: disable=too-many-public-methods
+
 import inspect
 import math
 import os
@@ -482,30 +484,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-#AI prompts used
-#1.Accept user input on STDIN and output on STDOUT in the form of simple commands:
-#Basic: SET <key> <value> (Stores a value), GET <key> (Retrieves a value), EXIT (Gracefully closes the program)
-#eletion & Existence: DEL <key> (Removes a key), EXISTS <key> (Checks if a key exists)
-#Multi-ops: MSET <k1> <v1> ... (Sets multiple key-value pairs at once), MGET <k1> <k2> ... (Retrieves multiple keys at once)
-#expiration: EXPIRE <key> <seconds> (Sets a time-to-live for a key), TTL <key> (Gets the remaining time-to-live)
-#Range queries: RANGE <start> <end> (Retrieves keys within a lexicographical range)
-#Transactions: BEGIN (Starts a transaction block), COMMIT (Saves the block to disk), ABORT (Rolls back the block)
-#Hashes: HSET <hash> <key> <value> (Sets a field in a hash map), HGET <hash> <key> (Gets a hash field), HGETALL <hash> (Gets all fields in a hash)
-#Lists: LPUSH <key> <value> (Prepends to a list), RPUSH <key> <value> (Appends to a list), LRANGE <key> <start> <stop> (Retu range of elements from a list)
-#Counters: INCR <key> (Increments a numeric key), DECR <key> (Decrements a numeric key)
-#Management: FLUSHDB (Deletes all keys and empties the database)
-#Persistence All writes must be persisted to disk immediately
-# using append-only writes to a file named data.db.
-# Data must remain consistent after restarting the program.
-# On startup, replay the log to rebuild the in-memory index.
-#Indexing Implement your own in-memory index structure to store key-value pairs.
-# You may choose a simple design (e.g., an array or linked list scanned linearly).
-# Do not rely on built-in dictionary/map types from your language’s standard library.
-# Ensure that “last write wins” semantics are enforced (the latest SET for a key replaces any previous value).
-
-#2. fix  Expected empty or error response, got '(nil)' and "RANGE b d" returned wrong keys, expected [b c d END], got ││     │      │        │ [b c d]
-
-#4 create test cases
-
-#5 fix copied pylint logs and main.py
