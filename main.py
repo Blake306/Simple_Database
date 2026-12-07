@@ -495,8 +495,14 @@ if __name__ == "__main__":
 #Lists: LPUSH <key> <value> (Prepends to a list), RPUSH <key> <value> (Appends to a list), LRANGE <key> <start> <stop> (Retu range of elements from a list)
 #Counters: INCR <key> (Increments a numeric key), DECR <key> (Decrements a numeric key)
 #Management: FLUSHDB (Deletes all keys and empties the database)
-#Persistence All writes must be persisted to disk immediately using append-only writes to a file named data.db.Data must remain consistent after restarting the program.On startup, replay the log to rebuild the in-memory index.
-#Indexing Implement your own in-memory index structure to store key-value pairs.You may choose a simple design (e.g., an array or linked list scanned linearly). Do not rely on built-in dictionary/map types from your language’s standard library.Ensure that “last write wins” semantics are enforced (the latest SET for a key replaces any previous value).
+#Persistence All writes must be persisted to disk immediately
+# using append-only writes to a file named data.db.
+# Data must remain consistent after restarting the program.
+# On startup, replay the log to rebuild the in-memory index.
+#Indexing Implement your own in-memory index structure to store key-value pairs.
+# You may choose a simple design (e.g., an array or linked list scanned linearly).
+# Do not rely on built-in dictionary/map types from your language’s standard library.
+# Ensure that “last write wins” semantics are enforced (the latest SET for a key replaces any previous value).
 
 #2. fix  Expected empty or error response, got '(nil)' and "RANGE b d" returned wrong keys, expected [b c d END], got ││     │      │        │ [b c d]
 
