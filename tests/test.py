@@ -1,17 +1,19 @@
-"""Tests for the key-value store (run with `pytest -q` from the project root)."""
+"""Tests for main.py."""
+#pylint: disable=missing-function-docstring
+
 import os
 import subprocess
 import sys
 import time
 
-import pytest
+import pytest  # pylint: disable=import-error
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from main import Store
+from main import Store  # pylint: disable=wrong-import-position
 
 
-@pytest.fixture
-def path(tmp_path):
+@pytest.fixture(name="path")
+def path_fixture(tmp_path):
     return str(tmp_path / "data.db")
 
 
