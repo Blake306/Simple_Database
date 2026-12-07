@@ -1,4 +1,5 @@
-# pylint: disable=missing-function-docstring
+"""Tests for main.py."""
+#pylint: disable=missing-function-docstring
 
 import os
 import subprocess
