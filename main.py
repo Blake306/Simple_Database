@@ -1,4 +1,5 @@
-
+# pylint: disable=missing-function-docstring,too-few-public-methods
+# pylint: disable=too-many-public-methods
 import inspect
 import math
 import os
