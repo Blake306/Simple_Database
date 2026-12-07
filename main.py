@@ -11,8 +11,6 @@ DB_FILE = "data.db"
 STR, LIST, HASH = "string", "list", "hash"
 
 
-
-
 class Entry:
     """A stored value: its key, kind (STR/LIST/HASH), payload and optional expiry."""
 
@@ -79,8 +77,6 @@ class Table:
             self.buckets[self._hash(e.key) % len(self.buckets)].append(e)
 
 
-
-
 def encode(tokens):
     """Turn a list of tokens into one log line (each token '='-prefixed, percent-encoded)."""
     return " ".join("=" + quote(str(t), safe="") for t in tokens)
@@ -119,7 +115,7 @@ class Store:
         self.in_tx = False
         self.tx_buf = []
         self._replay()
-        self.f = open(self.path, "ab")
+        self.f = open(self.path, "ab")  # pylint: disable=consider-using-with
 
     def __enter__(self):
         return self
@@ -179,49 +175,68 @@ class Store:
     def _apply(self, r):
         try:
             self._apply_checked(r)
-        except (IndexError, ValueError, AttributeError):
+        except (IndexError, ValueError, AttributeError, TypeError):
             pass  # malformed record: ignore it instead of crashing replay
 
     def _apply_checked(self, r):
-        """Apply one log record to the in-memory state."""
-        op, a = r[0], r[1:]
-        if op == "SET":
-            self.t.put(Entry(a[0], STR, a[1]))
-        elif op == "DEL":
-            self.t.remove(a[0])
-        elif op == "EXPIREAT":
-            e = self.t.get(a[0])
-            if e:
-                e.exp = float(a[1])
-        elif op == "HSET":
-            e = self.t.get(a[0])
-            if e is None:
-                e = Entry(a[0], HASH, Table())
-                self.t.put(e)
-            e.val.put(Entry(a[1], STR, a[2]))
-        elif op == "LPUSH" or op == "RPUSH":
-            e = self.t.get(a[0])
-            if e is None:
-                e = Entry(a[0], LIST, [])
-                self.t.put(e)
-            if op == "LPUSH":
-                e.val.insert(0, a[1])
-            else:
-                e.val.append(a[1])
-        elif op == "LPOP" or op == "RPOP":
-            e = self.t.get(a[0])
-            if e and e.kind == LIST and e.val:
-                e.val.pop(0 if op == "LPOP" else -1)
-                if not e.val:
-                    self.t.remove(a[0])       # empty lists vanish, as in Redis
-        elif op == "INCRBY":
-            e = self.t.get(a[0])
-            if e is None:
-                e = Entry(a[0], STR, "0")
-                self.t.put(e)
-            e.val = str(int(e.val) + int(a[1]))
-        elif op == "FLUSHDB":
-            self.t.clear()
+        """Apply one log record to the in-memory state via its _op_* handler."""
+        handler = getattr(self, "_op_" + r[0].lower(), None)
+        if handler:
+            handler(*r[1:])
+
+    def _op_set(self, k, v):
+        self.t.put(Entry(k, STR, v))
+
+    def _op_del(self, k):
+        self.t.remove(k)
+
+    def _op_expireat(self, k, ts):
+        e = self.t.get(k)
+        if e:
+            e.exp = float(ts)
+
+    def _op_hset(self, h, f, v):
+        e = self.t.get(h)
+        if e is None:
+            e = Entry(h, HASH, Table())
+            self.t.put(e)
+        e.val.put(Entry(f, STR, v))
+
+    def _list_entry(self, k):
+        e = self.t.get(k)
+        if e is None:
+            e = Entry(k, LIST, [])
+            self.t.put(e)
+        return e
+
+    def _op_lpush(self, k, v):
+        self._list_entry(k).val.insert(0, v)
+
+    def _op_rpush(self, k, v):
+        self._list_entry(k).val.append(v)
+
+    def _pop_item(self, k, idx):
+        e = self.t.get(k)
+        if e and e.kind == LIST and e.val:
+            e.val.pop(idx)
+            if not e.val:
+                self.t.remove(k)              # empty lists vanish, as in Redis
+
+    def _op_lpop(self, k):
+        self._pop_item(k, 0)
+
+    def _op_rpop(self, k):
+        self._pop_item(k, -1)
+
+    def _op_incrby(self, k, d):
+        e = self.t.get(k)
+        if e is None:
+            e = Entry(k, STR, "0")
+            self.t.put(e)
+        e.val = str(int(e.val) + int(d))
+
+    def _op_flushdb(self):
+        self.t.clear()
 
     def mutate(self, *records):
         """Apply records now and make them durable (or buffer inside a tx).
@@ -253,6 +268,14 @@ class Store:
         if e is not None and e.kind != kind:
             raise WrongType()
         return e
+
+    @staticmethod
+    def _int(s):
+        """Parse s as an int or raise the standard Redis-style CmdError."""
+        try:
+            return int(s)
+        except ValueError as exc:
+            raise CmdError("value is not an integer or out of range") from exc
 
     # ---- commands ------------------------------------------------------------
     def cmd_set(self, k, v):
@@ -291,10 +314,7 @@ class Store:
         return "\n".join(out)
 
     def cmd_expire(self, k, secs):
-        try:
-            s = int(secs)
-        except ValueError:
-            raise CmdError("value is not an integer or out of range")
+        s = self._int(secs)
         if not self.live(k):
             return "0"
         if s <= 0:
@@ -316,7 +336,6 @@ class Store:
                       if start <= e.key and (end == "" or e.key <= end)
                       and self.live(e.key))
         return "\n".join(keys + ["END"])
-
 
     def cmd_hset(self, h, f, v):
         e = self.typed(h, HASH)
@@ -366,10 +385,7 @@ class Store:
         return self._pop("RPOP", k)
 
     def cmd_lrange(self, k, start, stop):
-        try:
-            a, b = int(start), int(stop)
-        except ValueError:
-            raise CmdError("value is not an integer or out of range")
+        a, b = self._int(start), self._int(stop)
         e = self.typed(k, LIST)
         if e is None:
             return "(empty)"
@@ -384,10 +400,7 @@ class Store:
     def _incr(self, k, d):
         e = self.typed(k, STR)
         if e is not None:
-            try:
-                int(e.val)
-            except ValueError:
-                raise CmdError("value is not an integer or out of range")
+            self._int(e.val)
         self.mutate(["INCRBY", k, str(d)])
         return self.t.get(k).val
 
@@ -435,11 +448,11 @@ class Store:
         name, args = parts[0].upper(), parts[1:]
         fn = getattr(self, "cmd_" + name.lower(), None)
         if fn is None or name == "EXIT":
-            return "ERR unknown command '%s'" % parts[0]
+            return f"ERR unknown command '{parts[0]}'"
         try:
             inspect.signature(fn).bind(*args)
         except TypeError:
-            return "ERR wrong number of arguments for '%s'" % name
+            return f"ERR wrong number of arguments for '{name}'"
         try:
             return fn(*args)
         except WrongType:
@@ -454,6 +467,7 @@ class Store:
 
 
 def main():
+    """Read commands from stdin, one per line, and print each response."""
     with Store(os.environ.get("KV_DB", DB_FILE)) as store:
         for line in sys.stdin:
             line = line.strip()
@@ -467,7 +481,6 @@ def main():
 
 if __name__ == "__main__":
     main()
-
 
 #AI prompts used
 #1.Accept user input on STDIN and output on STDOUT in the form of simple commands:
@@ -487,3 +500,5 @@ if __name__ == "__main__":
 #2. fix  Expected empty or error response, got '(nil)' and "RANGE b d" returned wrong keys, expected [b c d END], got ││     │      │        │ [b c d]
 
 #4 create test cases
+
+#5 fix copied pylint logs and main.py
